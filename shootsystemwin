@@ -1,0 +1,435 @@
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local LocalPlayer = Players.LocalPlayer
+
+print("[ShootDetection+] Time-Window Strict Version - Loaded (Double Barrel Fix)")
+
+local Settings = {
+    Enabled = false,
+    Delay = 0.165, -- reaction time
+    ToggleKey = Enum.KeyCode.Q,
+    TargetHost = "",
+}
+
+-- ══════════════════════════════════════════════════════════════════════════════
+-- GUI SETUP
+-- ══════════════════════════════════════════════════════════════════════════════
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ShootDetectionGUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 380, 0, 180)
+MainFrame.Position = UDim2.new(0.5, -190, 0.5, -90)
+MainFrame.BackgroundColor3 = Color3.fromRGB(15,15,15)
+MainFrame.BorderSizePixel = 0
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 3)
+
+local Outline = Instance.new("UIStroke", MainFrame)
+Outline.Color = Color3.fromRGB(51, 51, 51)
+Outline.Thickness = 1
+
+-- Title
+local Title = Instance.new("TextLabel", MainFrame)
+Title.Size = UDim2.new(1, -20, 0, 20)
+Title.Position = UDim2.new(0, 12, 0, 8)
+Title.BackgroundTransparency = 1
+Title.Font = Enum.Font.GothamBold
+Title.Text = "Shoot Detection System"
+Title.TextColor3 = Color3.fromRGB(173, 216, 230)
+Title.TextSize = 14
+Title.TextXAlignment = Enum.TextXAlignment.Left
+
+-- Toggle Section
+local ToggleContainer = Instance.new("Frame", MainFrame)
+ToggleContainer.Size = UDim2.new(1, -30, 0, 40)
+ToggleContainer.Position = UDim2.new(0, 15, 0, 32)
+ToggleContainer.BackgroundTransparency = 1
+
+local ToggleBox = Instance.new("Frame", ToggleContainer)
+ToggleBox.Size = UDim2.new(0, 12, 0, 12)
+ToggleBox.Position = UDim2.new(0, 0, 0.5, -6)
+ToggleBox.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+ToggleBox.BorderSizePixel = 0
+Instance.new("UICorner", ToggleBox).CornerRadius = UDim.new(0, 4)
+
+local ToggleText = Instance.new("TextLabel", ToggleContainer)
+ToggleText.Size = UDim2.new(1, -40, 1, 0)
+ToggleText.Position = UDim2.new(0, 20, 0, 0)
+ToggleText.BackgroundTransparency = 1
+ToggleText.Font = Enum.Font.Gotham
+ToggleText.Text = "Enabled"
+ToggleText.TextColor3 = Color3.fromRGB(100, 100, 100)
+ToggleText.TextSize = 12
+ToggleText.TextXAlignment = Enum.TextXAlignment.Left
+
+local SettingsButton = Instance.new("TextButton", ToggleContainer)
+SettingsButton.Size = UDim2.new(0, 28, 0, 28)
+SettingsButton.Position = UDim2.new(0, 62, 0.5, -14)
+SettingsButton.BackgroundTransparency = 1
+SettingsButton.Text = "≡"
+SettingsButton.TextColor3 = Color3.fromRGB(130, 130, 130)
+SettingsButton.Font = Enum.Font.GothamBold
+SettingsButton.TextSize = 20
+
+-- Settings Panel
+local SettingsPanel = Instance.new("Frame")
+SettingsPanel.Size = UDim2.new(0, 200, 0, 160)
+SettingsPanel.Position = UDim2.new(0.5, 205, 0.5, 0)
+SettingsPanel.AnchorPoint = Vector2.new(0, 0.5)
+SettingsPanel.BackgroundColor3 = Color3.fromRGB(8, 8, 8)
+SettingsPanel.BorderSizePixel = 0
+SettingsPanel.Visible = false
+SettingsPanel.Parent = ScreenGui
+Instance.new("UICorner", SettingsPanel).CornerRadius = UDim.new(0, 3)
+
+local SettingsOutline = Instance.new("UIStroke", SettingsPanel)
+SettingsOutline.Color = Color3.fromRGB(18, 18, 22)
+SettingsOutline.Thickness = 1.2
+
+-- Keybind
+local KeybindLabel = Instance.new("TextLabel", SettingsPanel)
+KeybindLabel.Size = UDim2.new(1, -20, 0, 20)
+KeybindLabel.Position = UDim2.new(0, 10, 0, 12)
+KeybindLabel.BackgroundTransparency = 1
+KeybindLabel.Text = "Keybind"
+KeybindLabel.TextColor3 = Color3.fromRGB(160, 160, 160)
+KeybindLabel.Font = Enum.Font.Gotham
+KeybindLabel.TextSize = 11
+KeybindLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+local KeybindButton = Instance.new("TextButton", SettingsPanel)
+KeybindButton.Size = UDim2.new(0, 100, 0, 28)
+KeybindButton.Position = UDim2.new(0, 10, 0, 38)
+KeybindButton.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+KeybindButton.Text = Settings.ToggleKey.Name
+KeybindButton.TextColor3 = Color3.fromRGB(190, 190, 190)
+KeybindButton.Font = Enum.Font.Gotham
+KeybindButton.TextSize = 11
+Instance.new("UICorner", KeybindButton).CornerRadius = UDim.new(0, 5)
+
+local waitingForKey = false
+
+-- Host Input
+local HostLabel = Instance.new("TextLabel", SettingsPanel)
+HostLabel.Size = UDim2.new(1, -20, 0, 20)
+HostLabel.Position = UDim2.new(0, 10, 0, 78)
+HostLabel.BackgroundTransparency = 1
+HostLabel.Text = "Host"
+HostLabel.TextColor3 = Color3.fromRGB(160, 160, 160)
+HostLabel.Font = Enum.Font.Gotham
+HostLabel.TextSize = 11
+HostLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+local HostInput = Instance.new("TextBox", SettingsPanel)
+HostInput.Size = UDim2.new(0, 180, 0, 28)
+HostInput.Position = UDim2.new(0, 10, 0, 104)
+HostInput.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+HostInput.Text = Settings.TargetHost
+HostInput.PlaceholderText = "Username"
+HostInput.TextColor3 = Color3.fromRGB(190, 190, 190)
+HostInput.Font = Enum.Font.Gotham
+HostInput.TextSize = 11
+HostInput.ClearTextOnFocus = false
+Instance.new("UICorner", HostInput).CornerRadius = UDim.new(0, 5)
+
+-- Delay Slider
+local DelayRow = Instance.new("Frame", MainFrame)
+DelayRow.Size = UDim2.new(1, -30, 0, 20)
+DelayRow.Position = UDim2.new(0, 15, 0, 80)
+DelayRow.BackgroundTransparency = 1
+
+local DelayTitle = Instance.new("TextLabel", DelayRow)
+DelayTitle.Size = UDim2.new(0, 60, 1, 0)
+DelayTitle.BackgroundTransparency = 1
+DelayTitle.Text = "Reaction Delay"
+DelayTitle.TextColor3 = Color3.fromRGB(100, 100, 100)
+DelayTitle.Font = Enum.Font.Gotham
+DelayTitle.TextSize = 11
+DelayTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+local ValueLabel = Instance.new("TextLabel", DelayRow)
+ValueLabel.Size = UDim2.new(0, 80, 1, 0)
+ValueLabel.Position = UDim2.new(1, -80, 0, 0)
+ValueLabel.BackgroundTransparency = 1
+ValueLabel.Text = string.format("%.3f s", Settings.Delay)
+ValueLabel.TextColor3 = Color3.fromRGB(100, 100, 100)
+ValueLabel.Font = Enum.Font.Gotham
+ValueLabel.TextSize = 11
+ValueLabel.TextXAlignment = Enum.TextXAlignment.Right
+
+local SliderFrame = Instance.new("Frame", MainFrame)
+SliderFrame.Size = UDim2.new(1, -30, 0, 28)
+SliderFrame.Position = UDim2.new(0, 15, 0, 100)
+SliderFrame.BackgroundTransparency = 1
+
+local SliderBar = Instance.new("Frame", SliderFrame)
+SliderBar.Size = UDim2.new(1, 0, 0, 5)
+SliderBar.Position = UDim2.new(0, 0, 0.5, -2.5)
+SliderBar.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+SliderBar.BorderSizePixel = 0
+
+local FillBar = Instance.new("Frame", SliderBar)
+FillBar.Size = UDim2.new(Settings.Delay, 0, 1, 0) -- will be updated
+FillBar.BackgroundColor3 = Color3.fromRGB(137, 207, 240)
+FillBar.BorderSizePixel = 0
+Instance.new("UICorner", FillBar).CornerRadius = UDim.new(0, 2.5)
+
+local HoverHighlight = Instance.new("Frame", SliderBar)
+HoverHighlight.Size = UDim2.new(1,0,1,0)
+HoverHighlight.BackgroundColor3 = Color3.fromRGB(137, 207, 240)
+HoverHighlight.BackgroundTransparency = 1
+HoverHighlight.BorderSizePixel = 0
+
+local isDragging = false
+
+local function updateSlider(xPos)
+    local rel = math.clamp((xPos - SliderBar.AbsolutePosition.X) / SliderBar.AbsoluteSize.X, 0, 1)
+    FillBar.Size = UDim2.new(rel, 0, 1, 0)
+    Settings.Delay = rel
+    ValueLabel.Text = string.format("%.3f s", rel)
+end
+
+local function fadeActive()
+    TweenService:Create(DelayTitle, TweenInfo.new(0.18), {TextColor3 = Color3.fromRGB(255,255,255)}):Play()
+    TweenService:Create(ValueLabel, TweenInfo.new(0.18), {TextColor3 = Color3.fromRGB(255,255,255)}):Play()
+    TweenService:Create(HoverHighlight, TweenInfo.new(0.25), {BackgroundTransparency = 0.85}):Play()
+end
+
+local function fadeNormal()
+    TweenService:Create(DelayTitle, TweenInfo.new(0.3), {TextColor3 = Color3.fromRGB(100,100,100)}):Play()
+    TweenService:Create(ValueLabel, TweenInfo.new(0.3), {TextColor3 = Color3.fromRGB(100,100,100)}):Play()
+    TweenService:Create(HoverHighlight, TweenInfo.new(0.35), {BackgroundTransparency = 1}):Play()
+end
+
+local function startDrag(input)
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+    isDragging = true
+    fadeActive()
+    updateSlider(input.Position.X)
+end
+
+local function stopDrag(input)
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+    if isDragging then
+        isDragging = false
+        fadeNormal()
+    end
+end
+
+for _, obj in {SliderFrame, SliderBar, FillBar} do
+    obj.InputBegan:Connect(startDrag)
+    obj.InputEnded:Connect(stopDrag)
+end
+
+UserInputService.InputChanged:Connect(function(input)
+    if isDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        updateSlider(input.Position.X)
+    end
+end)
+
+SliderFrame.MouseEnter:Connect(function()
+    if not isDragging then
+        TweenService:Create(HoverHighlight, TweenInfo.new(0.25), {BackgroundTransparency = 0.92}):Play()
+    end
+end)
+
+SliderFrame.MouseLeave:Connect(function()
+    if not isDragging then
+        TweenService:Create(HoverHighlight, TweenInfo.new(0.35), {BackgroundTransparency = 1}):Play()
+    end
+end)
+
+-- ══════════════════════════════════════════════════════════════════════════════
+-- LOGIC
+-- ══════════════════════════════════════════════════════════════════════════════
+
+local isSpamming = false
+local pendingReaction = false
+
+local function startSpamming()
+    if isSpamming then return end
+    isSpamming = true
+    task.spawn(function()
+        while isSpamming do
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+            task.wait(0.006)
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+            task.wait(0.008)
+        end
+    end)
+end
+
+local function stopSpamming()
+    isSpamming = false
+end
+
+local function toggleEnabled()
+    Settings.Enabled = not Settings.Enabled
+    if Settings.Enabled then
+        TweenService:Create(ToggleBox, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(137, 207, 240)}):Play()
+        TweenService:Create(ToggleText, TweenInfo.new(0.3), {TextColor3 = Color3.fromRGB(255,255,255)}):Play()
+    else
+        TweenService:Create(ToggleBox, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(18, 18, 22)}):Play()
+        TweenService:Create(ToggleText, TweenInfo.new(0.3), {TextColor3 = Color3.fromRGB(100,100,100)}):Play()
+        stopSpamming()
+        pendingReaction = false
+    end
+end
+
+-- GUI Events
+ToggleContainer.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        if not input.Target:IsDescendantOf(SettingsButton) then
+            toggleEnabled()
+        end
+    end
+end)
+
+SettingsButton.MouseButton1Click:Connect(function()
+    SettingsPanel.Visible = not SettingsPanel.Visible
+    SettingsButton.TextColor3 = SettingsPanel.Visible and Color3.fromRGB(255,255,255) or Color3.fromRGB(130,130,130)
+end)
+
+KeybindButton.MouseButton1Click:Connect(function()
+    if waitingForKey then return end
+    waitingForKey = true
+    KeybindButton.Text = "..."
+    KeybindButton.TextColor3 = Color3.fromRGB(137, 207, 240)
+end)
+
+-- Host name matching
+HostInput.FocusLost:Connect(function(enterPressed)
+    if enterPressed then
+        local input = HostInput.Text:lower()
+        local bestMatch, bestScore = nil, 0
+        
+        for _, p in Players:GetPlayers() do
+            local n = p.Name:lower()
+            local d = p.DisplayName:lower()
+            if n:find(input, 1, true) or d:find(input, 1, true) then
+                local score = math.max(#input / #n, #input / #d)
+                if score > bestScore then
+                    bestScore = score
+                    bestMatch = p.Name
+                end
+            end
+        end
+        
+        if bestMatch then
+            Settings.TargetHost = bestMatch
+            HostInput.Text = bestMatch .. " ✓"
+            task.delay(1.5, function()
+                if HostInput.Text == bestMatch .. " ✓" then
+                    HostInput.Text = bestMatch
+                end
+            end)
+        end
+    end
+end)
+
+-- ══════════════════════════════════════════════════════════════════════════════
+-- IMPROVED DETECTION WITH DOUBLE BARREL FIX
+-- ══════════════════════════════════════════════════════════════════════════════
+
+local function isLikelyGunTool(tool)
+    if not tool then return false end
+    local name = tool.Name:lower()
+    
+    local badKeywords = {"drink", "cola", "pizza", "burger", "hotdog", "popcorn", "hamburger", "food", "pizza", "dough", "katana", “chicken”, “taco”}
+    
+    for _, bad in ipairs(badKeywords) do
+        if name:find(bad, 1, true) then
+            return false
+        end
+    end
+    
+    return true -- default to allow if no obvious food name
+end
+
+local function isDoubleBarrel(name)
+    name = name:lower()
+    return name:find("double") or name:find("db") or name:find("dbs") or name:find("stevens") or name:find("shotgun") -- adjust if needed for specific game
+end
+
+RunService.Heartbeat:Connect(function()
+    if not Settings.Enabled or Settings.TargetHost == "" then return end
+    
+    local target = Players:FindFirstChild(Settings.TargetHost)
+    if not target or not target.Character themb mbn return end
+    
+    local tool = target.Character:FindFirstChildOfClass("Tool")
+    if not tool or not isLikelyGunTool(tool) then return end
+    
+    local detected = false
+    
+    for _, obj in ipairs(tool:GetDescendants()) do
+        if obj:IsA("Sound") and obj.Playing then
+            local t = obj.TimePosition
+            
+            -- Relaxed window for Double Barrel / shotguns
+            local maxTime = isDoubleBarrel(tool.Name) and 0.09 or 0.045
+            
+            if t > maxTime then continue end
+            
+            -- Slightly relaxed volume/speed to catch DB without false positives
+            if obj.Volume < 0.42 then continue end
+            if obj.PlaybackSpeed < 0.88 then continue end
+            
+            detected = true
+            break
+        end
+    end
+    
+    if detected and not isSpamming and not pendingReaction then
+        pendingReaction = true
+        print("[Shoot+] Possible shot detected → waiting " .. string.format("%.3f", Settings.Delay) .. "s")
+        
+        task.delay(Settings.Delay, function()
+            pendingReaction = false
+            if Settings.Enabled then
+                startSpamming()
+                print("[Shoot+] Spam triggered!")
+            end
+        end)
+    end
+end)
+
+-- Hotkeys
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    if waitingForKey and input.KeyCode ~= Enum.KeyCode.Unknown then
+        Settings.ToggleKey = input.KeyCode
+        KeybindButton.Text = input.KeyCode.Name
+        KeybindButton.TextColor3 = Color3.fromRGB(190,190,190)
+        waitingForKey = false
+        return
+    end
+    
+    if input.KeyCode == Settings.ToggleKey then
+        toggleEnabled()
+        return
+    end
+    
+    if input.KeyCode == Enum.KeyCode.RightShift or input.KeyCode == Enum.KeyCode.Insert then
+        MainFrame.Visible = not MainFrame.Visible
+        if not MainFrame.Visible then
+            SettingsPanel.Visible = false
+            SettingsButton.TextColor3 = Color3.fromRGB(130,130,130)
+        end
+        return
+    end
+end)
+
+print("[ShootDetection+] Ready!")
+print("• Very strict time window + volume + speed filter (relaxed for Double Barrel)")
+print("• Food name filter as extra safety layer")
+print("• Adjust slider for your reaction timing")
+print("• Q = toggle | Insert/RShift = show/hide")
